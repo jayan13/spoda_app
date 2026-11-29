@@ -86,6 +86,7 @@ class _AuthRouterState extends State<AuthRouter> {
       return;
     }
     if (uri.path != '/callback') return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     final verificationToken = uri.queryParameters['token'];
     if (verificationToken != null && verificationToken.isNotEmpty) {
       try {
@@ -98,7 +99,7 @@ class _AuthRouterState extends State<AuthRouter> {
     }
     try {
       await AuthService.instance.storeProviderTokens(uri);
-      final profile = await AuthService.instance.restoreProfile();
+      final profile = await AuthService.instance.restoreProfile(reportErrors: true);
       if (!mounted) return;
       if (profile == null) throw const AuthException('Sign-in completed, but the profile could not be loaded.');
       setState(() {
@@ -123,7 +124,7 @@ class _AuthRouterState extends State<AuthRouter> {
 }
 
 Future<void> _startSocialLogin(BuildContext context, String provider) async {
-  final uri = Uri.https('api.spoda.ai', '/auth/$provider', {'redirect': AuthService.redirectUrl});
+  final uri = Uri.https('dev-api.spoda.ai', '/auth/$provider', {'redirect': AuthService.redirectUrl});
   try {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the sign-in page.')));
@@ -141,6 +142,8 @@ class LandingPage extends StatefulWidget {
 
 class _LandingPageState extends State<LandingPage> {
   final _pager = PageController();
+  StreamSubscription<Uri>? _authLinks;
+  bool _handlingAuthLink = false;
   int _page = 0;
   final _headings = const [
     ('AI for', 'Cricket\nAnalysis', 'Get smarter insights,\npredictions and answers for\nevery match.'),
@@ -148,7 +151,32 @@ class _LandingPageState extends State<LandingPage> {
     ('Everything', 'you need to know', 'AI-powered insights across every\naspect of the game.'),
   ];
   @override
-  void dispose() { _pager.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    _authLinks = AppLinks().uriLinkStream.listen(_handleAuthLink);
+  }
+
+  Future<void> _handleAuthLink(Uri uri) async {
+    if (!mounted || _handlingAuthLink || ModalRoute.of(context)?.isCurrent != true || context.findAncestorStateOfType<_AuthRouterState>() != null) return;
+    if (uri.scheme != 'spoda' || uri.host != 'auth' || uri.path != '/callback') return;
+    final fragment = uri.fragment.isEmpty ? <String, String>{} : Uri.splitQueryString(uri.fragment);
+    if ((uri.queryParameters['access_token'] ?? fragment['access_token'] ?? '').isEmpty) return;
+    _handlingAuthLink = true;
+    try {
+      await AuthService.instance.storeProviderTokens(uri);
+      final profile = await AuthService.instance.restoreProfile(reportErrors: true);
+      if (!mounted) return;
+      if (profile == null) throw const AuthException('Sign-in completed, but the profile could not be loaded.');
+      _enter();
+    } on AuthException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      _handlingAuthLink = false;
+    }
+  }
+
+  @override
+  void dispose() { _authLinks?.cancel(); _pager.dispose(); super.dispose(); }
   void _enter() => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage()));
 
   @override
@@ -168,8 +196,11 @@ class _LandingPageState extends State<LandingPage> {
             )),
             Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 18), child: Row(children: [
               Row(children: List.generate(4, (i) => Container(width: 6, height: 6, margin: const EdgeInsets.only(right: 4), decoration: BoxDecoration(color: i == _page ? AppColors.acid : AppColors.muted, shape: BoxShape.circle)))),
-              if (_page > 0 && _page < 3) IconButton(onPressed: () => _pager.previousPage(duration: const Duration(milliseconds: 220), curve: Curves.easeOut), icon: const Icon(Icons.arrow_back, color: AppColors.muted)),
               const Spacer(),
+              if (_page > 0 && _page < 3) ...[
+                IconButton.outlined(onPressed: () => _pager.previousPage(duration: const Duration(milliseconds: 220), curve: Curves.easeOut), style: IconButton.styleFrom(foregroundColor: AppColors.muted, side: const BorderSide(color: AppColors.border)), icon: const Icon(Icons.arrow_back)),
+                const SizedBox(width: 8),
+              ],
               IconButton.filled(onPressed: () => _page == 3 ? _enter() : _pager.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut), style: IconButton.styleFrom(backgroundColor: AppColors.acid, foregroundColor: AppColors.background), icon: Icon(_page == 3 ? Icons.check : Icons.arrow_forward)),
             ])),
           ]),
@@ -267,8 +298,9 @@ class _LoginPanel extends StatelessWidget {
 }
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.onLoggedIn});
+  const LoginPage({super.key, this.onLoggedIn, this.isLogin = true});
   final VoidCallback? onLoggedIn;
+  final bool isLogin;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -277,30 +309,35 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final AppLinks _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
+  bool _handlingCallback = false;
 
   @override
   void initState() {
     super.initState();
     _linkSubscription = _appLinks.uriLinkStream.listen(_handleAuthLink);
-    _appLinks.getInitialLink().then((uri) {
-      if (uri != null) _handleAuthLink(uri);
-    }).catchError((_) {});
   }
 
   Future<void> _handleAuthLink(Uri uri) async {
-    if (uri.scheme != 'spoda' || uri.host != 'auth' || uri.path != '/callback') return;
+    if (_handlingCallback || uri.scheme != 'spoda' || uri.host != 'auth' || uri.path != '/callback') return;
     final fragment = uri.fragment.isEmpty ? <String, String>{} : Uri.splitQueryString(uri.fragment);
     final accessToken = uri.queryParameters['access_token'] ?? fragment['access_token'];
     if (accessToken == null || accessToken.isEmpty) return;
+    _handlingCallback = true;
     try {
       await AuthService.instance.storeProviderTokens(uri);
-      final profile = await AuthService.instance.restoreProfile();
+      final profile = await AuthService.instance.restoreProfile(reportErrors: true);
       if (!mounted) return;
       if (profile == null) throw const AuthException('Sign-in completed, but the profile could not be loaded.');
-      Navigator.of(context).pop(true);
-      widget.onLoggedIn?.call();
+      if (widget.onLoggedIn != null) {
+        Navigator.of(context).pop(true);
+        widget.onLoggedIn!();
+      } else {
+        Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const HomePage()), (_) => false);
+      }
     } on AuthException catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      _handlingCallback = false;
     }
   }
 
@@ -314,10 +351,10 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           backgroundColor: AppColors.background,
-          title: const Text('Log In'),
+          title: Text(widget.isLogin ? 'Log In' : 'Sign up'),
           leading: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back)),
         ),
-        body: SafeArea(child: _LoginPanel(isLogin: true, onLoggedIn: widget.onLoggedIn)),
+        body: SafeArea(child: _LoginPanel(isLogin: widget.isLogin, onLoggedIn: widget.onLoggedIn)),
       );
 }
 
@@ -373,7 +410,7 @@ class _MatchLoginSheetState extends State<_MatchLoginSheet> {
     _handlingCallback = true;
     try {
       await AuthService.instance.storeProviderTokens(uri);
-      final profile = await AuthService.instance.restoreProfile();
+      final profile = await AuthService.instance.restoreProfile(reportErrors: true);
       if (!mounted) return;
       if (profile == null) throw const AuthException('Sign-in completed, but the profile could not be loaded.');
       Navigator.of(context).pop(true);
@@ -1192,9 +1229,7 @@ class _HomePageState extends State<HomePage> {
         if (cards.isEmpty) return const SizedBox.shrink();
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _sectionHeader('Live Matches', () => setState(() { _tab = 1; _matchStatus = 0; }), topPadding: 6),
-          SizedBox(
-            height: 310,
-            child: cards.length == 1
+          cards.length == 1
                 ? Center(child: SizedBox(
                     width: MediaQuery.sizeOf(context).width * .82,
                     child: _LiveMatchCard(
@@ -1211,11 +1246,11 @@ class _HomePageState extends State<HomePage> {
                 if (index != _liveCardIndex) setState(() => _liveCardIndex = index);
                 return false;
               },
-              child: ListView.separated(
+              child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              itemCount: cards.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) => SizedBox(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (var index = 0; index < cards.length; index++) Padding(
+                padding: EdgeInsets.only(right: index == cards.length - 1 ? 0 : 10),
+                child: SizedBox(
                 width: MediaQuery.sizeOf(context).width * .82,
                 child: _LiveMatchCard(
                   match: cards[index].$1,
@@ -1224,9 +1259,9 @@ class _HomePageState extends State<HomePage> {
                   scorecard: cards[index].$2,
                   onTap: () => _openMatchDetails(cards[index].$1, cards[index].$2),
                 ),
-              ),
+              )),
+              ]),
             )),
-          ),
           const SizedBox(height: 8),
           if (cards.length > 1)
             Center(child: Row(mainAxisSize: MainAxisSize.min, children: List.generate(cards.length, (index) => Container(
@@ -1459,7 +1494,14 @@ class _HomePageState extends State<HomePage> {
                       (index) => _scorecardFor(matchesToCheck[index], scorecardSnapshot.data, index),
                     );
                     final filteredMatches = _filtered(matchesToCheck, scorecards);
-                    final matches = _matchStatus == 1 ? _ordered(filteredMatches) : filteredMatches;
+                    final matches = [...filteredMatches]..sort((a, b) {
+                      final aDate = a.startDate;
+                      final bDate = b.startDate;
+                      if (aDate == null) return bDate == null ? a.matchId.compareTo(b.matchId) : 1;
+                      if (bDate == null) return -1;
+                      final order = bDate.compareTo(aDate);
+                      return order != 0 ? order : a.matchId.compareTo(b.matchId);
+                    });
                     if (matches.isEmpty) {
                       return _empty(allMatches.isEmpty ? 'No matches are available right now.' : 'No matches in this category.');
                     }
@@ -1490,7 +1532,7 @@ class _HomePageState extends State<HomePage> {
         ],
       );
   Widget _empty(String text, {bool retry = false}) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(text, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)), if (retry) TextButton(onPressed: () => setState(() { _matches = _loadMatches(); }), child: const Text('Try again'))])));
-  void _openMenu() => showGeneralDialog<void>(context: context, barrierDismissible: true, barrierLabel: 'Close menu', barrierColor: Colors.black54, transitionDuration: const Duration(milliseconds: 200), pageBuilder: (_, _, _) => Align(alignment: Alignment.centerRight, child: SizedBox(width: MediaQuery.sizeOf(context).width * .84, height: double.infinity, child: _SideMenu(onMatches: () { Navigator.of(context).pop(); setState(() => _tab = 1); }))), transitionBuilder: (_, animation, _, child) => SlideTransition(position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(animation), child: child));
+  void _openMenu() => showGeneralDialog<void>(context: context, barrierDismissible: true, barrierLabel: 'Close menu', barrierColor: Colors.black54, transitionDuration: const Duration(milliseconds: 200), pageBuilder: (_, _, _) => Align(alignment: Alignment.centerLeft, child: SizedBox(width: MediaQuery.sizeOf(context).width * .84, height: double.infinity, child: _SideMenu(onMatches: () { Navigator.of(context).pop(); setState(() => _tab = 1); }, onProfile: () { Navigator.of(context).pop(); setState(() => _tab = 3); }))), transitionBuilder: (_, animation, _, child) => SlideTransition(position: Tween(begin: const Offset(-1, 0), end: Offset.zero).animate(animation), child: child));
 }
 
 class BlogPost {
@@ -1538,6 +1580,8 @@ class BlogListPage extends StatefulWidget {
 
 class _BlogListPageState extends State<BlogListPage> {
   final _scroll = ScrollController();
+  final _featuredPager = PageController(viewportFraction: .92);
+  int _featuredPage = 0;
   final List<BlogPost> _posts = [];
   var _loading = true;
   var _hasMore = true;
@@ -1586,13 +1630,56 @@ class _BlogListPageState extends State<BlogListPage> {
     finally { client.close(force: true); }
   }
 
-  @override void dispose() { _scroll.dispose(); super.dispose(); }
+  @override void dispose() { _scroll.dispose(); _featuredPager.dispose(); super.dispose(); }
+
+  Widget _featuredSlider() {
+    final featured = _posts.take(4).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(height: 220, child: PageView.builder(
+        controller: _featuredPager,
+        padEnds: false,
+        itemCount: featured.length,
+        onPageChanged: (index) => setState(() => _featuredPage = index),
+        itemBuilder: (context, index) {
+          final post = featured[index];
+          return Padding(padding: const EdgeInsets.only(right: 10), child: InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BlogArticlePage(post: post))),
+            child: Container(
+              decoration: BoxDecoration(color: AppColors.surface, border: Border.all(color: AppColors.border)),
+              child: Stack(fit: StackFit.expand, children: [
+                if (post.image.isNotEmpty) Image.network(post.image, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, colors: [Colors.transparent, Colors.black87]))),
+                Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+                  const Text('▣ Blogs', style: TextStyle(color: Color(0xFF46C68A), fontSize: 11)),
+                  const SizedBox(height: 8),
+                  Text(post.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 6),
+                  Text(post.excerpt, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  Text(_timeAgo(post.publishedAt), style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                ])),
+              ]),
+            ),
+          ));
+        },
+      )),
+      const SizedBox(height: 12),
+      Center(child: Row(mainAxisSize: MainAxisSize.min, children: List.generate(featured.length, (index) => Container(width: 6, height: 6, margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(shape: BoxShape.circle, color: index == _featuredPage ? AppColors.acid : AppColors.border))))),
+      const SizedBox(height: 24),
+      const Text('Latest', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 12),
+    ]);
+  }
 
   @override Widget build(BuildContext context) => ListView.builder(
     controller: _scroll,
     padding: const EdgeInsets.all(16),
-    itemCount: _posts.length + (_loading || _hasMore ? 1 : 0),
+    itemCount: _posts.length + (_posts.isNotEmpty ? 1 : 0) + (_loading || _hasMore ? 1 : 0),
     itemBuilder: (context, index) {
+      if (_posts.isNotEmpty) {
+        if (index == 0) return _featuredSlider();
+        index--;
+      }
       if (index == _posts.length) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: AppColors.acid)));
       final post = _posts[index];
       return InkWell(
@@ -1821,8 +1908,8 @@ class _LiveMatchCardView extends StatelessWidget {
               ]),
               const Divider(color: AppColors.border),
               Row(children: [Expanded(child: _team(match, 'A')), const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('VS', style: TextStyle(color: AppColors.muted))), Expanded(child: _team(match, 'B'))]),
-              const SizedBox(height: 30),
-              Container(width: double.infinity, padding: const EdgeInsets.all(10), color: AppColors.surface, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Container(width: 3, height: 54, color: AppColors.acid), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('[Momentum Shift]', style: TextStyle(color: AppColors.acid, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(height: 8), Text(momentum, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12))])), const SizedBox(width: 8), const Icon(Icons.query_stats, color: AppColors.acid, size: 30)])),
+              const SizedBox(height: 16),
+              Container(width: double.infinity, constraints: const BoxConstraints(minHeight: 116), padding: const EdgeInsets.all(10), color: AppColors.surface, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Container(width: 3, height: 96, color: AppColors.acid), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('[Momentum Shift]', style: TextStyle(color: AppColors.acid, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(height: 8), Text(momentum, maxLines: 5, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12))])), const SizedBox(width: 8), const Icon(Icons.query_stats, color: AppColors.acid, size: 30)])),
               const SizedBox(height: 10),
               const Center(child: Text('View Full Prediction →', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
             ]),
@@ -1952,14 +2039,13 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   static const _squadBorder = Color(0xFF404040);
   final _question = TextEditingController();
   final _aiScrollController = ScrollController();
-  final _aiLoadingStream = Stream<int>.periodic(const Duration(seconds: 1), (tick) => tick + 1);
+  Stream<int>? _aiLoadingStream;
   late Future<bool> _isLoggedIn = _checkLogin();
   final List<({String question, String answer})> _aiMessages = [];
   static const _chatStorage = FlutterSecureStorage();
   Future<void>? _chatRestore;
   String? _chatStorageKey;
   final Set<int> _expandedAiAnswers = {};
-  final GlobalKey _latestAiContentKey = GlobalKey();
   final GlobalKey _overBarKey = GlobalKey();
   String? _pendingAiQuestion;
   String _conversationId = '';
@@ -1983,6 +2069,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   int _batterThreshold = 0;
   int _comparisonMetric = 0;
   String? _selectedBatsmanId;
+  bool _batterDefaultApplied = false;
   int _bowlerMetric = 0;
   int _bowlerThreshold = 0;
   String? _selectedBowlerId;
@@ -2217,6 +2304,52 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     if (passes <= 0) eligible = await AuthService.instance.freeTrialEligible();
     if (!mounted) return false;
 
+    if (passes <= 0 && !eligible) {
+      final buy = await showModalBottomSheet<bool>(
+        context: context,
+        backgroundColor: AppColors.surface,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20)), side: BorderSide(color: AppColors.border)),
+        builder: (sheetContext) => SafeArea(child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(4))),
+            const SizedBox(height: 24),
+            const Text('All passes are over!', textAlign: TextAlign.center, style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 24),
+            Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF262626), borderRadius: BorderRadius.circular(8)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Container(width: 54, height: 54, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white70, width: 4)), child: const Text('0', style: TextStyle(fontSize: 20))),
+                IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close, color: AppColors.muted, size: 18)),
+              ]),
+              const SizedBox(height: 12),
+              const Text('Match Pass Left', style: TextStyle(fontSize: 14)),
+              const SizedBox(height: 5),
+              const Text('Use passes to get unlimited access to the chat AI. Need more?', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+              const SizedBox(height: 16),
+              SizedBox(width: double.infinity, height: 40, child: ElevatedButton(
+                onPressed: () => Navigator.pop(sheetContext, true),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE7FF00), foregroundColor: AppColors.background, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Buy more passes', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
+                  Image.asset('assets/arrow-up-right.png', width: 16, height: 16),
+                ]),
+              )),
+            ])),
+          ]),
+        )),
+      );
+      if (!mounted || buy != true) return false;
+      const countries = ['INDIA', 'UNITED STATES', 'UNITED KINGDOM', 'AUSTRALIA', 'UAE', 'SOUTH AFRICA'];
+      final country = await showDialog<String>(context: context, builder: (dialogContext) => SimpleDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Choose your country'),
+        children: countries.map((value) => SimpleDialogOption(onPressed: () => Navigator.pop(dialogContext, value), child: Text(value))).toList(),
+      ));
+      if (mounted && country != null) await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PricingPlansPage(country: country, state: null)));
+      return false;
+    }
+
     var progress = 0.0;
     final action = await showModalBottomSheet<String>(context: context, backgroundColor: AppColors.surface, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20)), side: BorderSide(color: AppColors.border)), builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => SafeArea(child: Padding(
       padding: const EdgeInsets.fromLTRB(28, 8, 28, 24),
@@ -2229,7 +2362,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         const SizedBox(height: 16),
         if (passes > 0 || eligible)
           LayoutBuilder(builder: (context, constraints) {
-            const thumbSize = 40.0;
+            const thumbSize = 48.0;
             final travel = math.max(0.0, constraints.maxWidth - thumbSize);
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -2241,7 +2374,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
                   setSheetState(() => progress = 0);
                 }
               },
-              child: Container(height: thumbSize, decoration: BoxDecoration(border: Border.all(color: AppColors.acid.withOpacity(.45)), borderRadius: BorderRadius.circular(24)), child: Stack(alignment: Alignment.centerLeft, children: [
+              child: Container(height: thumbSize, decoration: BoxDecoration(border: Border.all(color: AppColors.acid.withValues(alpha: .45)), borderRadius: BorderRadius.circular(24)), child: Stack(alignment: Alignment.centerLeft, children: [
                 const Center(child: Text('Swipe To Unlock', style: TextStyle(color: AppColors.muted, fontSize: 13))),
                 Positioned(left: travel * progress, child: Container(width: thumbSize - 2, height: thumbSize - 2, decoration: const BoxDecoration(color: AppColors.acid, shape: BoxShape.circle), child: const Icon(Icons.arrow_forward, color: Colors.black, size: 20))),
               ])),
@@ -2299,6 +2432,10 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
       setState(() {
         _chatSending = true;
         _pendingAiQuestion = question;
+        _aiLoadingStream = Stream<int>.periodic(const Duration(seconds: 1), (tick) => tick + 1).asBroadcastStream(
+          onListen: (subscription) => subscription.resume(),
+          onCancel: (subscription) => subscription.pause(),
+        );
         _question.clear();
         _selectDetailTab(1);
       });
@@ -2311,7 +2448,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         conversationId: _conversationId,
         isLive: _isLiveStatus(widget.match, statusScorecard),
       );
-      final remaining = const Duration(seconds: 5) - DateTime.now().difference(started);
+      final remaining = const Duration(seconds: 7) - DateTime.now().difference(started);
       if (remaining > Duration.zero) await Future<void>.delayed(remaining);
       final answer = (response['widgets'] ?? response['answer'] ?? '').toString();
       final nextConversation = response['conversationId']?.toString() ?? '';
@@ -2560,6 +2697,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
 
   void _selectComparisonPlayer(String? playerId) {
     setState(() {
+      _batterDefaultApplied = true;
       _selectedBatsmanId = playerId;
       _loadBatterComparison();
     });
@@ -2863,11 +3001,12 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
       final scorecard = snapshot.data ?? _detailScorecardData ?? widget.scorecard;
       final completed = _isCompletedStatus(widget.match, scorecard);
       final live = _isLiveStatus(widget.match, scorecard);
-      final visibleTabs = completed
+      final tabs = completed
           ? const [1, 4, 5, 3, 7, 6, 0]
           : live
               ? const [1, 4, 5, 3, 7, 6]
               : const [0, 1, 4, 2];
+      final visibleTabs = tabs;
       final selectedTab = visibleTabs.contains(_selectedTab)
           ? _selectedTab
           : visibleTabs.first;
@@ -3004,6 +3143,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         Expanded(child: ListView.separated(
           key: ValueKey('live-overs-${_commentaryInning(active)?['batting_team_id']}'),
           scrollDirection: Axis.horizontal,
+          reverse: true,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           itemCount: numbers.length,
           separatorBuilder: (context, index) => const Padding(
@@ -3011,7 +3151,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
             child: Center(child: Text('|', style: TextStyle(color: AppColors.muted))),
           ),
           itemBuilder: (context, index) {
-            final number = numbers[index];
+            final number = numbers[numbers.length - 1 - index];
             final balls = overs['$number']!.where((ball) => ball['event']?.toString().trim().toLowerCase() == 'ball').toList();
             final total = balls.fold<int>(0, (sum, ball) => sum + (int.tryParse((ball['run'] ?? ball['score'] ?? 0).toString()) ?? 0));
             return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -4032,7 +4172,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
               ),
               Expanded(
                 flex: (secondFraction * 1000).round().clamp(1, 1000).toInt(),
-                child: const SizedBox.expand(child: ColoredBox(color: Color(0xFF2863A5))),
+                child: const SizedBox.expand(child: ColoredBox(color: Color(0xFF2660A4))),
               ),
             ],
           ),
@@ -4255,14 +4395,16 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   Widget _preMatchReportContent() => FutureBuilder<Object?>(
     future: _preMatchReport,
     builder: (context, snapshot) {
-      if (snapshot.connectionState == ConnectionState.waiting) return _askAiStatus('', loading: true);
-      if (snapshot.hasError) return _askAiStatus('Could not load match report.');
-      if (snapshot.data == null) return _askAiStatus('No match report available.');
+      if (snapshot.connectionState == ConnectionState.waiting) return _askAiStatus('', loading: true, showAskAi: false);
+      if (snapshot.hasError) return _askAiStatus('Could not load match report.', showAskAi: false);
+      if (snapshot.data == null) return _askAiStatus('No match report available.', showAskAi: false);
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Pre-match Report', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(border: Border.fromBorderSide(BorderSide(color: AppColors.border))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (_reportUnlocked)
             _reportValue(snapshot.data)
           else ...[
@@ -4273,7 +4415,8 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
               child: Text(_reportUnlocking ? 'Please wait...' : 'Read Full  ›'),
             )),
           ],
-          _askAiSection(),
+            ]),
+          ),
         ]),
       );
     },
@@ -4292,17 +4435,13 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     }
     final text = value.toString().trim();
     if (text.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: const BoxDecoration(color: AppColors.surface, border: Border.fromBorderSide(BorderSide(color: AppColors.border))),
-      child: label == null
+    return label == null
           ? GptMarkdown(text, style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.4), styleSheet: const GptMarkdownStyleSheet(heading: HeadingStyle(textStyle: TextStyle(color: Colors.white))))
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
               const SizedBox(height: 5),
               GptMarkdown(text, style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.4), styleSheet: const GptMarkdownStyleSheet(heading: HeadingStyle(textStyle: TextStyle(color: Colors.white)))),
-            ]),
-    );
+            ]);
   }
 
   Widget _playingXiContent() => FutureBuilder<List<Map<String, dynamic>>>(
@@ -4373,10 +4512,21 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
           if (playerSnapshot.connectionState == ConnectionState.waiting) return const LinearProgressIndicator(color: AppColors.acid);
           if (playerSnapshot.hasError || identifiedPlayers.isEmpty) return const Text('No players available for comparison', style: TextStyle(color: AppColors.muted, fontSize: 11));
           final selectedId = identifiedPlayers.any((p) => _batsmanId(p) == _selectedBatsmanId) ? _selectedBatsmanId : null;
-          final selectedPlayer = selectedId == null ? null : identifiedPlayers.firstWhere((player) => _batsmanId(player) == selectedId);
+          final defaultBatterId = selectedId ?? (!_batterDefaultApplied ? _batsmanId(identifiedPlayers.first) : null);
+          if (!_batterDefaultApplied && _selectedBatsmanId == null && defaultBatterId != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || _batterDefaultApplied || _selectedBatsmanId != null) return;
+              setState(() {
+                _batterDefaultApplied = true;
+                _selectedBatsmanId = defaultBatterId;
+                if (_batterSubtab == 1 && _squadFilter == 1) _loadBatterComparison();
+              });
+            });
+          }
+          final selectedPlayer = defaultBatterId == null ? null : identifiedPlayers.firstWhere((player) => _batsmanId(player) == defaultBatterId);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Expanded(child: _playerDropdown<String?>(value: selectedId, items: [
+              Expanded(child: _playerDropdown<String?>(value: defaultBatterId, items: [
                 const DropdownMenuItem<String?>(value: null, child: Text('Select batter')),
                 ...identifiedPlayers.map((player) => DropdownMenuItem<String?>(value: _batsmanId(player)!, child: Text(_playerName(player), overflow: TextOverflow.ellipsis))),
               ], onChanged: _selectComparisonPlayer)),
@@ -4449,7 +4599,24 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     })),
   ]);
 
-  Widget _wholeSquad(List<Map<String, dynamic>> players) {
+  Widget _wholeSquad(List<Map<String, dynamic>> players) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _matchSquadPlayers,
+    builder: (context, snapshot) {
+      final profiles = <String, Map<String, dynamic>>{};
+      for (final player in snapshot.data ?? <Map<String, dynamic>>[]) {
+        final id = _playerId(player);
+        if (id != null) profiles[id] = player;
+      }
+      final enriched = players.map((player) {
+        final profile = profiles[_playerId(player)];
+        if (profile == null) return player;
+        return <String, dynamic>{...profile, ...player, '_fullSquadName': _playerName(profile)};
+      }).toList();
+      return _wholeSquadRows(enriched);
+    },
+  );
+
+  Widget _wholeSquadRows(List<Map<String, dynamic>> players) {
     final teamA = _playersForTeam(players, 'A');
     final teamB = _playersForTeam(players, 'B');
     final unassigned = players.where((player) => !_belongsToTeam(player, 'A') && !_belongsToTeam(player, 'B')).toList();
@@ -4526,7 +4693,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
       else
         for (var index = 0; index < rowCount; index++) ...[
           if (index > 0) const Divider(height: 1, color: _squadBorder),
-          if (index < players.length) _squadPlayerRow(players[index], alignRight: rightAlign) else const SizedBox(height: 64),
+          if (index < players.length) _squadPlayerRow(players[index], alignRight: rightAlign) else const SizedBox(height: 88),
         ],
     ]);
   }
@@ -4535,13 +4702,13 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final name = _playerName(player);
     final role = _squadRoleLabel(player);
     final image = (player['image'] ?? player['imageUrl'] ?? player['image_url'] ?? player['photo'] ?? player['thumb_url'] ?? '').toString();
-    return SizedBox(height: 64, child: Padding(
+    return SizedBox(height: 88, child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
       child: Row(children: alignRight ? [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(name, textAlign: TextAlign.right, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
-          Text(role, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+          Text(role, textAlign: TextAlign.right, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.muted)),
         ])),
         const SizedBox(width: 6),
         CircleAvatar(radius: 16, backgroundColor: AppColors.surface, backgroundImage: image.isNotEmpty ? NetworkImage(image) : null, child: image.isEmpty ? const Icon(Icons.person, size: 18, color: AppColors.muted) : null),
@@ -4551,7 +4718,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
-          Text(role, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+          Text(role, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.muted)),
         ])),
       ]),
     ));
@@ -4573,6 +4740,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     }
     final batting = styleLabel(player['longBattingStyles'] ?? player['batting_style'] ?? player['battingStyle']);
     final bowling = styleLabel(player['longBowlingStyles'] ?? player['bowling_style'] ?? player['bowlingStyle']);
+    if (batting.isNotEmpty && bowling.isNotEmpty) return '$batting - $bowling';
     if (isKeeper) return batting.isEmpty ? 'Wicket Keeper' : 'Wicket Keeper • $batting';
     if (isAllRounder || (isBatter && isBowler)) {
       final styles = [if (batting.isNotEmpty) batting, if (bowling.isNotEmpty) bowling];
@@ -4587,7 +4755,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   }
 
   String? _batsmanId(Map<String, dynamic> player) => (player['playerId'] ?? player['player_id'] ?? player['batsmanId'] ?? player['batsman_id'] ?? player['id'])?.toString();
-  String? _playerId(Map<String, dynamic> player) => (player['playerId'] ?? player['player_id'] ?? player['id'])?.toString();
+  String? _playerId(Map<String, dynamic> player) => (player['playerId'] ?? player['player_id'] ?? player['pid'] ?? player['id'])?.toString();
   String _squadPercentage(Object? value) {
     if (value == null) return '';
     final raw = value.toString().trim();
@@ -4600,7 +4768,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final text = roles is List ? roles.join(' ').toLowerCase() : '${roles ?? ''}'.toLowerCase();
     return text.contains('bowl') || text.contains('allround') || text.contains('all-round');
   }
-  String _playerName(Map<String, dynamic> player) => (player['title'] ?? player['playerName'] ?? player['player_name'] ?? player['fullName'] ?? player['name'] ?? player['short_name'] ?? 'Player').toString();
+  String _playerName(Map<String, dynamic> player) => (player['_fullSquadName'] ?? player['fullName'] ?? player['title'] ?? player['playerName'] ?? player['player_name'] ?? player['name'] ?? player['short_name'] ?? 'Player').toString();
 
   Widget _batterModeChip(String label, int value) => InkWell(
     onTap: () => setState(() {
@@ -4841,13 +5009,8 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
 
   void _scrollLatestAiContentIntoView() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _pendingAiQuestion != null && _aiScrollController.hasClients) {
+      if (mounted && _aiScrollController.hasClients) {
         _aiScrollController.animateTo(_aiScrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-        return;
-      }
-      final latestContext = _latestAiContentKey.currentContext;
-      if (mounted && latestContext != null) {
-        Scrollable.ensureVisible(latestContext, alignment: 0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
       }
     });
   }
@@ -4875,6 +5038,18 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     ]),
     const SizedBox(height: 4),
     Text(label, maxLines: 1, style: const TextStyle(color: AppColors.muted, fontSize: 9)),
+  ]));
+
+  Widget _lockedPredictionMetric(String value, String label, {Widget? leading}) => Expanded(child: Column(children: [
+    SizedBox(height: 32, child: Stack(alignment: Alignment.center, children: [
+      ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        if (leading != null) ...[leading, const SizedBox(width: 5)],
+        Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+      ])),
+      Container(width: 29, height: 29, decoration: BoxDecoration(color: const Color(0xCC252525), shape: BoxShape.circle, border: Border.all(color: Colors.white70)), child: const Icon(Icons.lock_outline, color: Colors.white, size: 16)),
+    ])),
+    const SizedBox(height: 4),
+    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 9)),
   ]));
 
   Widget _askAiPrediction() => FutureBuilder<Map<String, dynamic>?>(
@@ -4916,6 +5091,11 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         _predictionMetric(percent, 'Win Probability'),
         _predictionMetric(score, 'Projected Score'),
       ]);
+      final lockedMetrics = Row(children: [
+        _lockedPredictionMetric(displayName, 'Predicted Winner', leading: logo == null || logo.isEmpty ? null : Image.network(logo, width: 18, height: 18, errorBuilder: (_, _, _) => const Icon(Icons.shield, size: 18, color: AppColors.muted))),
+        _lockedPredictionMetric(percent, 'Win Probability'),
+        _lockedPredictionMetric(score, 'Projected Score'),
+      ]);
       return Container(
         margin: const EdgeInsets.fromLTRB(12, 12, 12, 0), padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: const Color(0xFF151515), border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(10)),
@@ -4925,7 +5105,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
             const Spacer(),
             if (over != null) Text('Updated after $over overs', style: const TextStyle(color: AppColors.muted, fontSize: 10)),
           ]), const Divider(color: AppColors.border)],
-          Row(children: [Expanded(child: _matchUnlocked ? metrics : Stack(alignment: Alignment.center, children: [ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5), child: metrics), const Row(children: [Expanded(child: Icon(Icons.lock_outline, color: Colors.white, size: 20)), Expanded(child: Icon(Icons.lock_outline, color: Colors.white, size: 20)), Expanded(child: Icon(Icons.lock_outline, color: Colors.white, size: 20))])])), if (!_matchUnlocked) TextButton(onPressed: _predictionUnlocking ? null : _unlockPrediction, child: const Text('Unlock ›', style: TextStyle(color: AppColors.acid, fontSize: 12))) else if (justification.isNotEmpty) TextButton(onPressed: () => showModalBottomSheet<void>(
+          Row(children: [Expanded(child: _matchUnlocked ? metrics : lockedMetrics), if (!_matchUnlocked) TextButton(onPressed: _predictionUnlocking ? null : _unlockPrediction, style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 8), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap), child: const Row(mainAxisSize: MainAxisSize.min, children: [Text('Unlock', style: TextStyle(color: AppColors.acid, fontSize: 12)), Icon(Icons.chevron_right, color: AppColors.acid, size: 18)])) else if (justification.isNotEmpty) TextButton(onPressed: () => showModalBottomSheet<void>(
             context: context, isScrollControlled: true, backgroundColor: const Color(0xFF151515),
             shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
             builder: (context) {
@@ -4958,7 +5138,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
             const SizedBox(height: 7),
             const Text('Get match insights and answers in a conversation.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 12)),
             const SizedBox(height: 14),
-            Wrap(spacing: 7, children: _prompts.map((p) => ActionChip(label: Text(p, style: const TextStyle(fontSize: 11)), onPressed: _chatSending ? null : () { _question.text = p; _submitAiQuestion(); }, backgroundColor: AppColors.surface, side: const BorderSide(color: AppColors.border))).toList()),
+            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: _prompts.map((p) => Padding(padding: const EdgeInsets.only(right: 6), child: ActionChip(label: Text(p, style: const TextStyle(fontSize: 11)), onPressed: _chatSending ? null : () { _question.text = p; _submitAiQuestion(); }, backgroundColor: AppColors.surface, side: const BorderSide(color: AppColors.border)))).toList())),
             const SizedBox(height: 10),
             FutureBuilder<bool>(future: _isLoggedIn, builder: (context, snapshot) => snapshot.data == true ? const SizedBox.shrink() : OutlinedButton(onPressed: _requireLogin, child: const Text('Log in to chat', style: TextStyle(color: AppColors.acid)))),
           ])))
@@ -4968,7 +5148,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
             itemCount: _aiMessages.length + (_pendingAiQuestion == null ? 0 : 1),
             itemBuilder: (context, index) {
               if (index == _aiMessages.length) {
-                return Column(key: _latestAiContentKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   _aiQuestionBubble(_pendingAiQuestion!, canRetry: false),
                   _aiLoadingCard(),
                 ]);
@@ -4977,7 +5157,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
               final answer = _formatAiAnswer(message.answer);
               final isExpanded = _expandedAiAnswers.contains(index);
               final hasMore = answer.split('\n').length > 12 || answer.length > 450;
-              return Column(key: _pendingAiQuestion == null && index == _aiMessages.length - 1 ? _latestAiContentKey : null, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _aiQuestionBubble(message.question, canRetry: true),
                 Row(children: [Image.asset('assets/chat-icon.png', width: 30, height: 30), const SizedBox(width: 7), const Text('Spoda AI', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14))]),
                 Padding(
@@ -5028,16 +5208,18 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     initialData: 0,
     builder: (context, snapshot) {
       final seconds = snapshot.data ?? 0;
-      final progress = math.min(seconds / 5, .98);
+      final progress = math.min(seconds / 6, .98);
       const steps = ['Analyzing past player performance', 'Cross-checking historical data', 'Generating prediction'];
       return Padding(padding: const EdgeInsets.only(bottom: 18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [Image.asset('assets/chat-icon.png', width: 30, height: 30), const SizedBox(width: 7), const Text('Spoda AI', style: TextStyle(fontSize: 12))]),
         const SizedBox(height: 8),
-        Container(padding: const EdgeInsets.all(12), color: const Color(0xFF151515), child: Row(children: [
-          Expanded(child: Column(children: [for (var i = 0; i < steps.length; i++) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(seconds > i ? Icons.check_circle : Icons.circle, size: 12, color: seconds > i ? const Color(0xFF21AE73) : AppColors.border), const SizedBox(width: 6), Expanded(child: Text(steps[i], style: const TextStyle(fontSize: 11)))]))])),
+        ConstrainedBox(constraints: const BoxConstraints(maxWidth: 305), child: Container(padding: const EdgeInsets.all(12), color: const Color(0xFF151515), child: IntrinsicHeight(child: Row(children: [
+          Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [for (var i = 0; i < steps.length; i++) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(seconds >= (i + 1) * 2 ? Icons.check_circle : Icons.circle, size: 10, color: seconds >= (i + 1) * 2 ? const Color(0xFF21AE73) : AppColors.border), const SizedBox(width: 6), Expanded(child: Text(steps[i], style: const TextStyle(fontSize: 11)))]))])),
+          const SizedBox(width: 10),
+          const VerticalDivider(width: 1, thickness: 1, color: AppColors.border),
           const SizedBox(width: 12),
-          SizedBox(width: 55, height: 55, child: Stack(alignment: Alignment.center, children: [CircularProgressIndicator(value: progress, color: const Color(0xFF21AE73), backgroundColor: AppColors.border, strokeWidth: 5), Text('${(progress * 100).round()}%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))])),
-        ])),
+          Column(mainAxisAlignment: MainAxisAlignment.center, children: [SizedBox(width: 48, height: 48, child: Stack(alignment: Alignment.center, children: [CircularProgressIndicator(value: progress, color: const Color(0xFF21AE73), backgroundColor: AppColors.border, strokeWidth: 5), Text('${(progress * 100).round()}%', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))])), const SizedBox(height: 8), const Text('Finalizing', style: TextStyle(fontSize: 8))]),
+        ])))),
       ]));
     },
   );
@@ -5052,7 +5234,10 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     SizedBox(width: 42, height: 42, child: IconButton.filled(onPressed: _chatSending ? null : () => _submitAiQuestion(), style: IconButton.styleFrom(backgroundColor: AppColors.acid, foregroundColor: AppColors.background, shape: const RoundedRectangleBorder(), padding: EdgeInsets.zero), icon: const Icon(Icons.send, size: 19))),
   ])));
 
-  Widget _askAiSection() => Container(
+  Widget _askAiSection() {
+    final scorecard = _detailScorecardData ?? widget.scorecard;
+    if (!_matchUnlocked && !_isLiveStatus(widget.match, scorecard) && !_isCompletedStatus(widget.match, scorecard)) return const SizedBox.shrink();
+    return Container(
         margin: const EdgeInsets.fromLTRB(0, 8, 0, 12),
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
         decoration: BoxDecoration(color: const Color(0xFF080808), border: Border.all(color: AppColors.border)),
@@ -5076,21 +5261,23 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
           ]),
         ]),
         );
+  }
 
-  Widget _askAiStatus(String message, {bool loading = false}) => ListView(children: [
+  Widget _askAiStatus(String message, {bool loading = false, bool showAskAi = true}) => ListView(children: [
     SizedBox(
       height: 220,
       child: Center(child: loading
           ? const CircularProgressIndicator(color: AppColors.acid)
           : Text(message, style: const TextStyle(color: AppColors.muted))),
     ),
-    _askAiSection(),
+    if (showAskAi) _askAiSection(),
   ]);
 }
 
 class _SideMenu extends StatefulWidget {
-  const _SideMenu({this.onMatches});
+  const _SideMenu({this.onMatches, this.onProfile});
   final VoidCallback? onMatches;
+  final VoidCallback? onProfile;
 
   @override
   State<_SideMenu> createState() => _SideMenuState();
@@ -5185,11 +5372,57 @@ class _SideMenuState extends State<_SideMenu> {
   }
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _tokenFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) return const Material(color: AppColors.background);
+        if ((snapshot.data ?? '').isEmpty) return _guestMenu(context);
+        return _loggedInMenu(context);
+      },
+    );
+  }
+
+  Widget _guestMenu(BuildContext context) => Material(color: AppColors.background, child: SafeArea(child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(child: ConstrainedBox(constraints: BoxConstraints(minHeight: constraints.maxHeight), child: IntrinsicHeight(child: Column(children: [
+    Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close))),
+    const ListTile(
+      leading: CircleAvatar(backgroundColor: AppColors.surface, child: Icon(Icons.person_outline, color: Colors.white)),
+      title: Text('Hi, Guest', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+      subtitle: Text('Login To See Match Prediction', style: TextStyle(color: Colors.white, fontSize: 11)),
+    ),
+    const Divider(color: AppColors.border, indent: 16, endIndent: 16),
+    const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 4), child: Align(alignment: Alignment.centerLeft, child: Text('Help & Information', style: TextStyle(color: AppColors.muted, fontSize: 11)))),
+    _menuItem(context, Icons.headset_mic_outlined, 'Help & Support'),
+    _menuItem(context, Icons.info_outline, 'About Spoda'),
+    _menuItem(context, Icons.settings_outlined, 'Settings'),
+    const Divider(color: AppColors.border, indent: 16, endIndent: 16),
+    const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 4), child: Align(alignment: Alignment.centerLeft, child: Text('Legal', style: TextStyle(color: AppColors.muted, fontSize: 11)))),
+    _menuItem(context, Icons.article_outlined, 'Terms of Use'),
+    _menuItem(context, Icons.lock_outline, 'Privacy Policy'),
+    const Spacer(),
+    Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.surface, border: Border.all(color: AppColors.border)),
+      child: Column(children: [
+        Row(children: [Image.asset('assets/ticket-menu.png', width: 64, height: 64, fit: BoxFit.contain), const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('3 Free Passes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)), SizedBox(height: 4), Text('When you sign up today', style: TextStyle(fontSize: 11))]))]),
+        const SizedBox(height: 20),
+        SizedBox(width: double.infinity, child: ElevatedButton(onPressed: () => _openGuestAuth(context, signUp: true), style: ElevatedButton.styleFrom(backgroundColor: AppColors.acid, foregroundColor: AppColors.background, shape: const RoundedRectangleBorder()), child: const Text('Sign up for Free'))),
+      ]),
+    ),
+    Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: SizedBox(width: double.infinity, child: OutlinedButton(onPressed: () => _openGuestAuth(context), style: OutlinedButton.styleFrom(foregroundColor: AppColors.acid, side: const BorderSide(color: AppColors.acid), shape: const RoundedRectangleBorder()), child: const Text('Log In')))),
+  ])))))));
+
+  void _openGuestAuth(BuildContext context, {bool signUp = false}) {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(MaterialPageRoute(builder: (_) => LoginPage(isLogin: !signUp)));
+  }
+
+  Widget _loggedInMenu(BuildContext context) {
     final profile = AuthService.instance.profile;
-    final name = profile?['fullName']?.toString();
     return Material(color: AppColors.background, child: SafeArea(child: Column(children: [
       Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close))),
-      ListTile(leading: const CircleAvatar(backgroundColor: AppColors.surface, child: Text('SP')), title: Text(name?.isNotEmpty == true ? name! : 'Guest'), subtitle: Text(profile?['email']?.toString() ?? 'View Profile  ›', style: const TextStyle(color: AppColors.muted)), onTap: () => _open(context, 'Profile')),
+      ListTile(leading: const CircleAvatar(backgroundColor: AppColors.surface, child: Text('SP')), title: Text(profile?['email']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('View Profile  ›', style: TextStyle(color: AppColors.muted)), onTap: widget.onProfile),
       const Divider(color: AppColors.border),
       ListTile(leading: const Icon(Icons.emoji_events_outlined, size: 20), title: const Text('Matches', style: TextStyle(fontSize: 14)), trailing: const Icon(Icons.chevron_right, size: 20), onTap: widget.onMatches),
       const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 4), child: Align(alignment: Alignment.centerLeft, child: Text('Help & Information', style: TextStyle(color: AppColors.muted, fontSize: 11)))),
@@ -5847,12 +6080,19 @@ class _MatchPassesPageState extends State<MatchPassesPage> {
     }
   }
 
-  String _historyDate(Map<String, dynamic> pass) {
-    final details = pass['matchDetails'];
-    final start = details is Map ? DateTime.tryParse(details['startDate']?.toString() ?? '') : null;
-    final timestamp = pass['dateOfUse'] ?? pass['dateOfPurchase'];
+  DateTime? _historyUsedAt(Map<String, dynamic> pass) {
+    final timestamp = pass['dateOfUse'];
     final epoch = timestamp is num ? timestamp.toInt() : int.tryParse(timestamp?.toString() ?? '');
-    final date = start?.toLocal() ?? (epoch == null ? null : DateTime.fromMillisecondsSinceEpoch(epoch * 1000).toLocal());
+    if (epoch != null) {
+      try {
+        return DateTime.fromMillisecondsSinceEpoch(epoch.abs() < 100000000000 ? epoch * 1000 : epoch).toLocal();
+      } on ArgumentError { return null; }
+    }
+    return DateTime.tryParse(timestamp?.toString() ?? '')?.toLocal();
+  }
+
+  String _historyDate(Map<String, dynamic> pass) {
+    final date = _historyUsedAt(pass);
     if (date == null) return 'Date unavailable';
     final now = DateTime.now();
     final day = date.year == now.year && date.month == now.month && date.day == now.day
@@ -5959,6 +6199,13 @@ class _MatchPassesPageState extends State<MatchPassesPage> {
         ]);
         }
         final rows = (snapshot.data ?? const <Map<String, dynamic>>[]).where((pass) => pass['isUsed'] == true || pass['isUsed'].toString().toLowerCase() == 'true').toList();
+        rows.sort((a, b) {
+          final aDate = _historyUsedAt(a);
+          final bDate = _historyUsedAt(b);
+          if (aDate == null) return bDate == null ? 0 : 1;
+          if (bDate == null) return -1;
+          return bDate.compareTo(aDate);
+        });
         if (rows.isEmpty) return const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('No pass usage yet.', style: TextStyle(color: AppColors.muted, fontSize: 12))));
         final shown = rows.take(_historyVisible).toList();
         return Column(children: [

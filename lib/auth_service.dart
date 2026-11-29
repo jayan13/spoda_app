@@ -80,6 +80,7 @@ class AuthService {
   Future<void> _store(AuthSession session) async {
     await _storage.write(key: _accessKey, value: session.accessToken);
     if (session.refreshToken.isNotEmpty) await _storage.write(key: _refreshKey, value: session.refreshToken);
+    else await _storage.delete(key: _refreshKey);
   }
 
   Future<void> storeProviderTokens(Uri callback) async {
@@ -90,16 +91,25 @@ class AuthService {
     await _store(AuthSession(accessToken: access, refreshToken: refresh, id: '', fullName: '', email: ''));
   }
 
-  Future<Map<String, dynamic>?> restoreProfile() async {
+  Future<Map<String, dynamic>?> restoreProfile({bool reportErrors = false}) async {
     final token = await _storage.read(key: _accessKey);
     if (token == null || token.isEmpty) return null;
     try {
       final response = await _client.get(_uri('/users/profile'), headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'});
-      if (response.statusCode == 401 || response.statusCode == 403) { await logout(); return null; }
+      if (await _storage.read(key: _accessKey) != token) return null;
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        await logout();
+        if (reportErrors) throw AuthException('Profile request was rejected (${response.statusCode}). Please sign in again.');
+        return null;
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(response.body), response.statusCode));
       _profile = _decodeMap(response.body);
       return _profile;
+    } on AuthException {
+      if (reportErrors) rethrow;
+      return null;
     } catch (_) {
+      if (reportErrors) throw const AuthException('Could not reach or read the profile service. Check your connection and try again.');
       return null;
     }
   }
