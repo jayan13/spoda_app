@@ -45,4 +45,15 @@ void main() {
   test('missing or invalid match times stay unavailable', () {
     expect(const MatchData(raw: {}).startDate, isNull);
     expect(const MatchData(raw: {'startDate': 'invalid'}).startDate, isNull);
-  });}
+  });
+
+  test('match day uses the device local date and falls back to the today group', () {
+    final today = DateTime(2026, 12, 1, 12);
+    final localStart = DateTime(2026, 12, 1, 1).toUtc().toIso8601String();
+    final tomorrowStart = DateTime(2026, 12, 2, 1).toUtc().toIso8601String();
+    expect(matchIsOnLocalDate(MatchData(raw: {'startDate': localStart}), today), isTrue);
+    expect(matchIsOnLocalDate(MatchData(raw: {'startDate': tomorrowStart}), today), isFalse);
+    expect(matchIsOnLocalDate(const MatchData(raw: {}, group: 'today'), today), isTrue);
+    expect(matchIsOnLocalDate(const MatchData(raw: {}, group: 'tomorrow'), today), isFalse);
+  });
+}

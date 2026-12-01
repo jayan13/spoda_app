@@ -79,8 +79,11 @@ class AuthService {
 
   Future<void> _store(AuthSession session) async {
     await _storage.write(key: _accessKey, value: session.accessToken);
-    if (session.refreshToken.isNotEmpty) await _storage.write(key: _refreshKey, value: session.refreshToken);
-    else await _storage.delete(key: _refreshKey);
+    if (session.refreshToken.isNotEmpty) {
+      await _storage.write(key: _refreshKey, value: session.refreshToken);
+    } else {
+      await _storage.delete(key: _refreshKey);
+    }
   }
 
   Future<void> storeProviderTokens(Uri callback) async {
