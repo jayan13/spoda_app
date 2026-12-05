@@ -2123,6 +2123,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   late final Future<Object?> _groundParScore = _loadGroundData('/match-ground-analysis/par-score');
   late final Future<Object?> _groundWickets = _loadGroundData('/match-ground-analysis/wickets-per-innings');
   late Future<Map<String, dynamic>?> _matchScorecard;
+  late final Future<void> _initialDetailData;
   Map<String, dynamic>? _detailScorecardData;
   bool _refreshingDetailScorecard = false;
   late final Future<Map<String, dynamic>?> _matchStatistics = _loadDetailStatistics();
@@ -2143,8 +2144,9 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final uri = Uri.https('restapi.entitysport.com', '/v2/matches/$matchId/innings/$innings/commentary', {'token': _entitySportToken});
-      final response = await (await client.getUrl(uri)).close();
-      final body = await response.transform(utf8.decoder).join();
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 15));
+      final response = await request.close().timeout(const Duration(seconds: 15));
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) return _commentaryResponses[innings - 1];
       final decoded = jsonDecode(body);
       if (decoded is! Map || decoded['response'] is! Map) return _commentaryResponses[innings - 1];
@@ -2179,6 +2181,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
       }
     });
     _commentarySnapshot = Future.wait([_loadCommentaryInnings(1), _loadCommentaryInnings(2)]);
+    _initialDetailData = Future.wait<Object?>([_matchScorecard, _commentarySnapshot]).then((_) {});
     _chatRestore = _restoreChat();
     _startCommentaryRefreshTimer();
   }
@@ -3055,7 +3058,23 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   );
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>?>(
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _initialDetailData,
+    builder: (context, initialSnapshot) {
+      if (initialSnapshot.connectionState != ConnectionState.done) {
+        return Scaffold(
+          appBar: AppBar(backgroundColor: const Color(0xFF151515)),
+          body: const ColoredBox(
+            color: AppColors.background,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        );
+      }
+      return _buildDetail();
+    },
+  );
+
+  Widget _buildDetail() => FutureBuilder<Map<String, dynamic>?>(
     future: _matchScorecard,
     builder: (context, snapshot) {
       final scorecard = snapshot.data ?? _detailScorecardData ?? widget.scorecard;
@@ -3098,7 +3117,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
             child: FutureBuilder<Map<String, dynamic>?>(
             future: _matchScorecard,
             builder: (context, snapshot) {
-              final scorecard = snapshot.data ?? widget.scorecard;
+              final scorecard = snapshot.data ?? _detailScorecardData ?? widget.scorecard;
               final startDate = widget.match.startDate;
               final live = _switcherIsLive(widget.match, scorecard);
               final completed = _switcherIsDone(widget.match, scorecard);
