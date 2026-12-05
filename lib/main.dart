@@ -246,7 +246,7 @@ class _LandingPageState extends State<LandingPage> {
 
 class _ChatVisual extends StatelessWidget { const _ChatVisual(); @override Widget build(BuildContext context) => Container(decoration: const BoxDecoration(image: DecorationImage(image: AssetImage('assets/mobileframecontent.png'), fit: BoxFit.cover))); }
 
-class _FeatureList extends StatelessWidget { const _FeatureList(); @override Widget build(BuildContext context) => Column(children: const [_Feature('assets/match-prediction.png', 'Match Predictions', 'Win Probability, Expected Score and more.'), SizedBox(height: 8), _Feature('assets/players-insite.png', 'Players Insights', 'Form, Stats, Matchups and Player Comparisons'), SizedBox(height: 8), _Feature('assets/key-benifit.png', 'Key Battles', 'Discover the gameâ€™s defining matchups'), SizedBox(height: 8), _Feature('assets/ask-spoda.png', 'Ask Spoda AI', 'Get instant, data-backed answers to any question.')]); }
+class _FeatureList extends StatelessWidget { const _FeatureList(); @override Widget build(BuildContext context) => Column(children: const [_Feature('assets/match-prediction.png', 'Match Predictions', 'Win Probability, Expected Score and more.'), SizedBox(height: 8), _Feature('assets/players-insite.png', 'Players Insights', 'Form, Stats, Matchups and Player Comparisons'), SizedBox(height: 8), _Feature('assets/key-benifit.png', 'Key Battles', 'Discover the game’s defining matchups'), SizedBox(height: 8), _Feature('assets/ask-spoda.png', 'Ask Spoda AI', 'Get instant, data-backed answers to any question.')]); }
 
 class _Feature extends StatelessWidget { const _Feature(this.image, this.title, this.caption); final String image, title, caption; @override Widget build(BuildContext context) => Container(width: double.infinity, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: AppColors.surface, border: Border.all(color: AppColors.border)), child: Row(children: [Image.asset(image, width: 32, height: 32, fit: BoxFit.contain), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.bold)), Text(caption, style: const TextStyle(color: AppColors.muted, fontSize: 11))]))])); }
 
@@ -1263,7 +1263,7 @@ class _HomePageState extends State<HomePage> {
                 child: _LiveMatchCard(
                   match: cards[index].$1,
                   live: true,
-                  borderColor: index == 0 ? AppColors.acid : const Color(0xFF2A2A2A),
+                  borderColor: index == _liveCardIndex.clamp(0, cards.length - 1) ? AppColors.acid : const Color(0xFF2A2A2A),
                   scorecard: cards[index].$2,
                   onTap: () => _openMatchDetails(cards[index].$1, cards[index].$2),
                 ),
@@ -1379,7 +1379,7 @@ class _HomePageState extends State<HomePage> {
               Row(children: [
                 const Icon(Icons.access_time_outlined, size: 16, color: AppColors.muted),
                 const SizedBox(width: 8),
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('Â·', style: TextStyle(color: AppColors.muted))),
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('·', style: TextStyle(color: AppColors.muted))),
                 Text(_timeAgo(post.publishedAt), style: const TextStyle(color: AppColors.muted, fontSize: 11)),
               ]),
             ]),
@@ -1551,7 +1551,7 @@ class BlogPost {
 
   factory BlogPost.fromJson(Map<String, dynamic> json) {
     String clean(Object? value) => value is Map
-        ? (value['rendered'] ?? '').toString().replaceAll(RegExp('<[^>]*>'), '').replaceAll('&amp;', '&').replaceAll('&#8217;', 'â€™').trim()
+        ? (value['rendered'] ?? '').toString().replaceAll(RegExp('<[^>]*>'), '').replaceAll('&amp;', '&').replaceAll('&#8217;', '’').trim()
         : (value ?? '').toString();
     final embedded = json['_embedded'];
     final media = embedded is Map && embedded['wp:featuredmedia'] is List && (embedded['wp:featuredmedia'] as List).isNotEmpty
@@ -1892,7 +1892,7 @@ class _LiveMatchCardState extends State<_LiveMatchCard> {
   }
 
   @override
-  Widget build(BuildContext context) => _LiveMatchCardView(match: widget.match, live: widget.live, onTap: widget.onTap, scorecard: widget.scorecard, borderColor: widget.borderColor, momentum: _momentum ?? (_loading ? 'Checking this over momentumâ€¦' : 'Win chances shifted by 1% this over'));
+  Widget build(BuildContext context) => _LiveMatchCardView(match: widget.match, live: widget.live, onTap: widget.onTap, scorecard: widget.scorecard, borderColor: widget.borderColor, momentum: _momentum ?? (_loading ? 'Checking this over momentum…' : 'Win chances shifted by 1% this over'));
 }
 
 class _LiveMatchCardView extends StatelessWidget {
@@ -1939,7 +1939,7 @@ class _LiveMatchCardView extends StatelessWidget {
               const Divider(color: AppColors.border),
               Row(children: [Expanded(child: _team(match, leftSide, isRight: false)), const SizedBox(width: 16), Expanded(child: _team(match, rightSide, isRight: true))]),
               const SizedBox(height: 16),
-              Container(width: double.infinity, height: 116, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(color: AppColors.surface, border: Border(left: BorderSide(color: AppColors.acid, width: 3))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('[Momentum Shift]', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.acid, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(height: 8), Expanded(child: Text(momentum, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)))])), const SizedBox(width: 8), const Icon(Icons.query_stats, color: AppColors.acid, size: 30)])),
+              Container(width: double.infinity, height: 116, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(color: AppColors.surface, border: Border(left: BorderSide(color: AppColors.acid, width: 3))), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('[Momentum Shift]', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.acid, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(height: 8), Expanded(child: Text(momentum, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)))])), const SizedBox(width: 8), Image.asset('assets/graph.png', width: 30, height: 30, fit: BoxFit.contain)])),
               const SizedBox(height: 10),
               const Center(child: Text('View Full Prediction \u2192', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
             ]),
@@ -3457,7 +3457,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final overs = byOver.keys.toList()..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     if (overs.isEmpty) return const Padding(padding: EdgeInsets.all(14), child: Center(child: Text('No overs yet', style: TextStyle(color: AppColors.muted, fontSize: 11))));
     return Column(children: [
-      if (inning != null) Container(width: double.infinity, padding: const EdgeInsets.all(8), color: const Color(0xFF202020), child: Text('${inning['scores'] ?? 'â€”'}  (${inning['scores_full'] ?? ''})', textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700))),
+      if (inning != null) Container(width: double.infinity, padding: const EdgeInsets.all(8), color: const Color(0xFF202020), child: Text('${inning['scores'] ?? '—'}  (${inning['scores_full'] ?? ''})', textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700))),
       const Padding(padding: EdgeInsets.fromLTRB(9, 8, 9, 5), child: Row(children: [SizedBox(width: 34, child: Text('Ovs', style: TextStyle(color: AppColors.muted, fontSize: 10, fontWeight: FontWeight.w600))), Expanded(child: Text('Runs', style: TextStyle(color: AppColors.muted, fontSize: 10, fontWeight: FontWeight.w600)))])),
       for (final over in overs)
         Builder(builder: (_) {
@@ -3498,7 +3498,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   }
 
   Widget _oversInningsCell(List<Map<String, dynamic>>? entries, String rowKey, Map<String, dynamic>? response, Map<String, List<Map<String, dynamic>>> inningOvers, String overKey, double rowHeight) {
-    if (entries == null || entries.isEmpty) return Container(height: rowHeight, alignment: Alignment.centerLeft, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border), left: BorderSide(color: AppColors.border))), child: const Text('â€”', style: TextStyle(color: AppColors.muted, fontSize: 11)));
+    if (entries == null || entries.isEmpty) return Container(height: rowHeight, alignment: Alignment.centerLeft, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border), left: BorderSide(color: AppColors.border))), child: const Text('—', style: TextStyle(color: AppColors.muted, fontSize: 11)));
     final runs = entries.fold<int>(0, (total, ball) => total + (int.tryParse((ball['run'] ?? ball['score'] ?? 0).toString()) ?? 0));
     final wickets = entries.where((ball) => (ball['event'] ?? '').toString() == 'wicket' || ball['wicket'] == true || ball['noball_dismissal'] == true).length;
     final currentOver = int.tryParse(overKey) ?? 0;
@@ -3571,7 +3571,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
                     ? overParts[1]
                     : (row['ball'] ?? row['ball_number'] ?? row['ballNumber'] ?? row['ball_no'])?.toString();
                 final overLabel = over == null
-                    ? 'â€”'
+                    ? '—'
                     : ball == null || ball.isEmpty ? '$over' : '$over.$ball';
                 final event = (row['event'] ?? 'ball').toString().toLowerCase();
                 if (event == 'overend') return _overEndSummaryRow(row, responses[_commentaryInnings], rows);
@@ -3803,7 +3803,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     if (rows.isEmpty) _scorecardLine('No $title data'),
     ...rows.map((row) {
       final batting = title == 'Batter';
-      final name = _scorecardValue(row, ['name', 'title'], 'â€”');
+      final name = _scorecardValue(row, ['name', 'title'], '—');
       final stats = batting
           ? [_scorecardValue(row, ['runs']), _scorecardValue(row, ['balls_faced', 'balls']), _scorecardValue(row, ['fours']), _scorecardValue(row, ['sixes']), _scorecardValue(row, ['strike_rate', 'sr'])]
           : [_scorecardValue(row, ['overs']), _scorecardValue(row, ['maidens']), _scorecardValue(row, ['runs_conceded', 'runs']), _scorecardValue(row, ['wickets']), _scorecardValue(row, ['econ', 'economy'])];
@@ -3828,12 +3828,12 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final supplied = inning['yet_to_bat'] ?? inning['yetToBat'] ?? inning['did_not_bat'];
     final names = supplied is List ? supplied.map((e) => e is Map ? (e['name'] ?? e['title'] ?? '').toString() : e.toString()).where((e) => e.isNotEmpty).toList() : <String>[];
     if (names.isEmpty) names.addAll(_scorecardRows(inning['batsmen']).where((p) => '${p['batting']}'.toLowerCase() == 'true').map((p) => (p['name'] ?? '').toString()).where((s) => s.isNotEmpty));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_scorecardHeading('Yet to bat'), _scorecardLine(names.isEmpty ? 'â€”' : names.join(', '))]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_scorecardHeading('Yet to bat'), _scorecardLine(names.isEmpty ? '—' : names.join(', '))]);
   }
   Widget _scorecardFallOfWickets(Map<String, dynamic> inning) {
     final fows = _scorecardRows(inning['fows']);
     final text = fows.map((f) => '${f['score_at_dismissal'] ?? ''}/${f['number'] ?? ''} (${f['name'] ?? ''}, ${f['overs_at_dismissal'] ?? ''} ov)').join(', ');
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_scorecardHeading('Fall of wicket'), _scorecardLine(text.isEmpty ? 'â€”' : text)]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_scorecardHeading('Fall of wicket'), _scorecardLine(text.isEmpty ? '—' : text)]);
   }
   Widget _scorecardPartnership(Map<String, dynamic> inning) => FutureBuilder<Map<String, dynamic>?>(
     future: _matchStatistics,
@@ -4122,8 +4122,8 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         if (item['title'] != null && item['data'] is List)
           _TeamBoundary(
             item['title'].toString(),
-            valueFor(item['data'] as List, RegExp(r"4(?:'|â€™)?s", caseSensitive: false)),
-            valueFor(item['data'] as List, RegExp(r"6(?:'|â€™)?s", caseSensitive: false)),
+            valueFor(item['data'] as List, RegExp(r"4(?:'|’)?s", caseSensitive: false)),
+            valueFor(item['data'] as List, RegExp(r"6(?:'|’)?s", caseSensitive: false)),
           ),
     ];
   }
@@ -4156,7 +4156,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   );
 
   Widget _scoreValue(String label, num? value) => Column(children: [
-    Text(value == null ? 'â€”' : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), ''), style: const TextStyle(color: AppColors.acid, fontSize: 18, fontWeight: FontWeight.w800)),
+    Text(value == null ? '—' : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), ''), style: const TextStyle(color: AppColors.acid, fontSize: 18, fontWeight: FontWeight.w800)),
     Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 10)),
   ]);
 
@@ -4164,7 +4164,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final minimum = lowest ?? 0;
     final range = highest == null ? 0 : highest - minimum;
     final progress = average == null || range <= 0 ? 0.5 : ((average - minimum) / range).clamp(0, 1).toDouble();
-    String valueLabel(num? value) => value == null ? 'â€”' : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    String valueLabel(num? value) => value == null ? '—' : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(height: 42, child: LayoutBuilder(builder: (context, constraints) {
         final markerLeft = (constraints.maxWidth * progress - 8).clamp(0.0, constraints.maxWidth - 16).toDouble();
@@ -4222,7 +4222,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final total = firstValue + secondValue;
     final firstFraction = total == 0 ? .5 : firstValue / total;
     final secondFraction = total == 0 ? .5 : secondValue / total;
-    String label(num? value) => value == null ? 'â€”%' : '${value.toStringAsFixed(0)}%';
+    String label(num? value) => value == null ? '—%' : '${value.toStringAsFixed(0)}%';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Text(label(first), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
@@ -4505,12 +4505,20 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Match Preview: ${widget.match.teamName('A', scorecard: scorecard, fullName: true)} Vs ${widget.match.teamName('B', scorecard: scorecard, fullName: true)}', style: const TextStyle(fontSize: 20)),
         const SizedBox(height: 12),
-        Container(color: AppColors.surface, child: Column(children: [
-          _previewDetailRow('Tournament', value(tournament)),
-          _previewDetailRow('Venue', value(venueName)),
-          _previewDetailRow('Format', value(response['format_str'])),
-          _previewDetailRow('Date', dateLabel),
-        ])),
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(10)),
+          child: Table(
+            columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
+            border: const TableBorder(horizontalInside: BorderSide(color: AppColors.border)),
+            children: [
+              _previewDetailRow('Tournament', value(tournament)),
+              _previewDetailRow('Venue', value(venueName)),
+              _previewDetailRow('Format', value(response['format_str'])),
+              _previewDetailRow('Date', dateLabel),
+            ],
+          ),
+        ),
         const SizedBox(height: 18),
         const Text('Recent Performance (Last 5 matches)', style: TextStyle(fontSize: 12)),
         const SizedBox(height: 10),
@@ -4539,10 +4547,10 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     );
   }
 
-  Widget _previewDetailRow(String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-    child: Row(children: [Expanded(child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12))), Flexible(child: Text(value, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12)))]),
-  );
+  TableRow _previewDetailRow(String label, String value) => TableRow(children: [
+    Padding(padding: const EdgeInsets.fromLTRB(10, 14, 20, 14), child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12))),
+    Padding(padding: const EdgeInsets.fromLTRB(0, 14, 10, 14), child: Text(value, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
+  ]);
 
   Widget _previewTeamResults(String side, Map<String, dynamic>? scorecard, Map results, bool loading) {
     final team = widget.match._scorecardTeam(scorecard, side);
@@ -4733,7 +4741,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
         return Container(decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _squadBorder))), child: ListTile(
           dense: true, leading: CircleAvatar(radius: 18, backgroundColor: AppColors.surface, backgroundImage: image.isNotEmpty ? NetworkImage(image) : null, child: image.isEmpty ? const Icon(Icons.person, size: 20, color: AppColors.muted) : null),
           title: Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          subtitle: Text([if (team.isNotEmpty) team, role.isEmpty ? 'Player' : role].join(' â€¢ '), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          subtitle: Text([if (team.isNotEmpty) team, role.isEmpty ? 'Player' : role].join(' • '), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
         ));
       });
     })),
@@ -4881,10 +4889,10 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
     final batting = styleLabel(player['longBattingStyles'] ?? player['batting_style'] ?? player['battingStyle']);
     final bowling = styleLabel(player['longBowlingStyles'] ?? player['bowling_style'] ?? player['bowlingStyle']);
     if (batting.isNotEmpty && bowling.isNotEmpty) return '$batting - $bowling';
-    if (isKeeper) return batting.isEmpty ? 'Wicket Keeper' : 'Wicket Keeper â€¢ $batting';
+    if (isKeeper) return batting.isEmpty ? 'Wicket Keeper' : 'Wicket Keeper • $batting';
     if (isAllRounder || (isBatter && isBowler)) {
       final styles = [if (batting.isNotEmpty) batting, if (bowling.isNotEmpty) bowling];
-      if (styles.isNotEmpty) return styles.join(' â€¢ ');
+      if (styles.isNotEmpty) return styles.join(' • ');
     }
     if (isBowler && bowling.isNotEmpty) return bowling;
     if (isBatter && batting.isNotEmpty) return batting;
@@ -5223,12 +5231,12 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
       final low = prediction is Map ? prediction['low']?.toString().trim() : null;
       final high = prediction is Map ? prediction['high']?.toString().trim() : null;
       final score = low != null && low.isNotEmpty && high != null && high.isNotEmpty
-          ? '$lowâ€“$high'
+          ? '$low\u2013$high'
           : 'Unavailable';
       final updated = DateTime.tryParse(data?['updatedAt']?.toString() ?? '')?.toLocal();
       final at = metadata['at'];
       final over = at is Map ? at['overs'] : null;
-      final timeLabel = [if (updated != null) _detailTime(updated), if (over != null) 'Updated after $over overs'].join(' Â· ');
+      final timeLabel = [if (updated != null) _detailTime(updated), if (over != null) 'Updated after $over overs'].join(' \u00b7 ');
       final reasons = metadata['justification'];
       final justification = reasons is List ? reasons.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList() : reasons is String && reasons.trim().isNotEmpty ? [reasons] : <String>[];
       final metrics = Row(children: [
@@ -5263,7 +5271,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
               metrics, const Divider(height: 28, color: AppColors.border),
               Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if ((data?['matchWinnerPrediction']?.toString() ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(data!['matchWinnerPrediction'].toString().split(RegExp(r'Justification:', caseSensitive: false)).first.trim(), style: const TextStyle(fontSize: 13, height: 1.5))),
-                for (final reason in justification) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text('â€¢ $reason', style: const TextStyle(fontSize: 13, height: 1.5))),
+                for (final reason in justification) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text('• $reason', style: const TextStyle(fontSize: 13, height: 1.5))),
               ]))),
             ]))));
             },
@@ -5375,7 +5383,7 @@ class _MatchDetailPageState extends State<MatchDetailPage> {
   String _formatAiAnswer(String value) => value
       .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
       .replaceAll('**', '')
-      .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), 'â€¢ ');
+      .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '\u2022 ');
 
   Widget _aiComposer() => SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 8), child: Row(children: [
     Expanded(child: TextField(controller: _question, minLines: 1, maxLines: 3, textInputAction: TextInputAction.send, onSubmitted: (_) => _submitAiQuestion(), style: const TextStyle(fontSize: 13), decoration: const InputDecoration(hintText: 'Ask anything about cricket...', hintStyle: TextStyle(color: AppColors.muted, fontSize: 12), filled: true, fillColor: AppColors.surface, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppColors.border), borderRadius: BorderRadius.zero), focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: AppColors.acid), borderRadius: BorderRadius.zero)))),
@@ -5575,7 +5583,7 @@ class _SideMenuState extends State<_SideMenu> {
     final initial = (name.isNotEmpty ? name : email).characters;
     return Material(color: AppColors.background, child: SafeArea(child: Column(children: [
       Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close))),
-      ListTile(leading: CircleAvatar(backgroundColor: const Color(0xFF2A2A2A), child: Text(initial.isEmpty ? '' : initial.first.toUpperCase(), style: const TextStyle(color: Colors.white))), title: Text(email, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('View Profile  â€º', style: TextStyle(color: AppColors.muted)), onTap: widget.onProfile),
+      ListTile(leading: CircleAvatar(backgroundColor: const Color(0xFF2A2A2A), child: Text(initial.isEmpty ? '' : initial.first.toUpperCase(), style: const TextStyle(color: Colors.white))), title: Text(email, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('View Profile  \u203a', style: TextStyle(color: AppColors.muted)), onTap: widget.onProfile),
       const Divider(color: AppColors.border),
       ListTile(leading: const Icon(Icons.emoji_events_outlined, size: 20), title: const Text('Matches', style: TextStyle(fontSize: 14)), trailing: const Icon(Icons.chevron_right, size: 20), onTap: widget.onMatches),
       const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 4), child: Align(alignment: Alignment.centerLeft, child: Text('Help & Information', style: TextStyle(color: AppColors.muted, fontSize: 11)))),
@@ -5630,7 +5638,7 @@ class _SideMenuState extends State<_SideMenu> {
                       Image.asset('assets/ticket-menu.png', width: 36, height: 36, fit: BoxFit.contain),
                       const SizedBox(width: 12),
                       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(loading ? 'â€”' : '$count', style: const TextStyle(fontSize: 26, height: 1, fontWeight: FontWeight.w800)),
+                        Text(loading ? '—' : '$count', style: const TextStyle(fontSize: 26, height: 1, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 4),
                         const Text('Passes Remaining', style: TextStyle(color: AppColors.muted, fontSize: 11)),
                       ]),
@@ -5638,7 +5646,7 @@ class _SideMenuState extends State<_SideMenu> {
                     if (loggedIn)
                       GestureDetector(
                         onTap: () => _open(context, 'Pass History'),
-                        child: const Padding(padding: EdgeInsets.only(top: 10), child: Text('View Pass History  â€º', style: TextStyle(color: AppColors.muted, fontSize: 11))),
+                        child: const Padding(padding: EdgeInsets.only(top: 10), child: Text('View Pass History  ›', style: TextStyle(color: AppColors.muted, fontSize: 11))),
                       ),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -6116,7 +6124,7 @@ class _PricingPlansPageState extends State<PricingPlansPage> {
                     Text(_money(currency, total), style: const TextStyle(color: AppColors.acid, fontSize: 24, fontWeight: FontWeight.w800)),
                     Text('Includes ${_money(currency, amount)} + ${_money(currency, tax)} tax', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
                     const SizedBox(height: 8),
-                    Text('${plan['numOfPasses'] ?? 'â€”'} passes Â· ${plan['validity'] ?? 'Validity not specified'}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    Text('${plan['numOfPasses'] ?? '—'} passes · ${plan['validity'] ?? 'Validity not specified'}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
                     if (features.isNotEmpty) ...[
                       const Divider(color: AppColors.border, height: 22),
                       ...features.map((feature) => Padding(padding: const EdgeInsets.only(bottom: 5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.check, size: 15, color: AppColors.acid), const SizedBox(width: 7), Expanded(child: Text(feature, style: const TextStyle(fontSize: 12, color: AppColors.muted)))]))),
@@ -6320,14 +6328,14 @@ class _MatchPassesPageState extends State<MatchPassesPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Match Passes'), backgroundColor: AppColors.surface),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
+    body: SafeArea(top: false, child: ListView(padding: const EdgeInsets.all(18), children: [
       FutureBuilder<int>(future: _passes, builder: (context, snapshot) => Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(color: AppColors.surface, border: Border.all(color: AppColors.border)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Icon(Icons.confirmation_num_outlined, color: AppColors.acid, size: 30),
           const SizedBox(height: 12),
-          Text(snapshot.connectionState == ConnectionState.waiting ? 'â€”' : '${snapshot.data ?? 0}', style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
+          Text(snapshot.connectionState == ConnectionState.waiting ? '—' : '${snapshot.data ?? 0}', style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
           const Text('Passes remaining', style: TextStyle(color: AppColors.muted, fontSize: 13)),
           const SizedBox(height: 4),
           const Text('Each premium action uses 1 pass', style: TextStyle(color: AppColors.muted, fontSize: 11)),
@@ -6364,14 +6372,23 @@ class _MatchPassesPageState extends State<MatchPassesPage> {
         return Column(children: [
           ...shown.map(_historyCard),
           if (rows.length > _historyVisible)
-            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            SizedBox(width: double.infinity, height: 48, child: OutlinedButton(
               onPressed: () => setState(() => _historyVisible += 4),
-              icon: const Icon(Icons.expand_more, color: AppColors.acid),
-              label: const Text('View More', style: TextStyle(color: AppColors.acid)),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.acid,
+                side: const BorderSide(color: AppColors.border),
+                shape: const RoundedRectangleBorder(),
+              ),
+              child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text('View More', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                SizedBox(width: 4),
+                Icon(Icons.keyboard_arrow_down, size: 16),
+              ]),
             )),
         ]);
       }),
-    ]),
+    ])),
   );
 }
 
@@ -6396,10 +6413,10 @@ String _paymentTitle(Map<String, dynamic> payment) {
 
 String _paymentAmount(Map<String, dynamic> payment) {
   final amount = _paymentValue(payment, ['amountPaid', 'amount', 'totalAmount', 'total', 'paidAmount', 'price']);
-  if (amount == null) return 'â€”';
+  if (amount == null) return '—';
   final currencyRaw = (_paymentValue(payment, ['currencySymbol', 'currencyCode', 'currency']) ?? 'INR').toString();
   final symbol = switch (currencyRaw.toUpperCase()) {
-    'INR' => 'â‚¹', 'USD' => r'$', 'GBP' => 'Â£', 'EUR' => 'â‚¬', _ => currencyRaw,
+    'INR' => '₹', 'USD' => r'$', 'GBP' => '£', 'EUR' => '€', _ => currencyRaw,
   };
   return '$symbol$amount';
 }
@@ -6422,7 +6439,7 @@ String _paymentDateLabel(Map<String, dynamic> payment) {
       ? 'Today'
       : '${date.day.toString().padLeft(2, '0')} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.month - 1]}';
   final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
-  return '$label Â· ${hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')} ${date.hour >= 12 ? 'PM' : 'AM'}';
+  return '$label · ${hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')} ${date.hour >= 12 ? 'PM' : 'AM'}';
 }
 
 String _paymentStatus(Map<String, dynamic> payment) => (_paymentValue(payment, ['status', 'paymentStatus', 'orderStatus', 'transactionStatus']) ?? 'Completed').toString();
@@ -6502,7 +6519,7 @@ class PurchaseDetailsPage extends StatelessWidget {
   Widget _detail(String label, Object? value) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
     Expanded(child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12))),
     const SizedBox(width: 8),
-    Flexible(child: Text(value == null || value.toString().isEmpty ? 'â€”' : value.toString(), textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
+    Flexible(child: Text(value == null || value.toString().isEmpty ? '—' : value.toString(), textAlign: TextAlign.right, style: const TextStyle(fontSize: 12))),
   ]));
 
   @override
@@ -6647,7 +6664,7 @@ class _AccountSecurityPageState extends State<AccountSecurityPage> {
       const Divider(color: AppColors.border),
       const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.lock_outline), title: Text('Password'), subtitle: Text('Send a password reset link to your email.', style: TextStyle(color: AppColors.muted, fontSize: 12))),
       const SizedBox(height: 8),
-      OutlinedButton(onPressed: widget.email.isEmpty || _sending ? null : _sendReset, child: Text(_sending ? 'Sendingâ€¦' : 'Reset password')),
+      OutlinedButton(onPressed: widget.email.isEmpty || _sending ? null : _sendReset, child: Text(_sending ? 'Sending…' : 'Reset password')),
     ]),
   );
 }
@@ -6710,11 +6727,11 @@ class _HelpSupportPageState extends State<HelpSupportPage> {
   final Set<int> _expanded = {0};
 
   static const _faqs = <(String, String)>[
-    ('Is it 100% accurate?', 'No, since it is an AI, it canâ€™t be 100% accurate, but historically SpodaAI has over 80% accuracy in match predictions.'),
+    ('Is it 100% accurate?', 'No, since it is an AI, it can’t be 100% accurate, but historically SpodaAI has over 80% accuracy in match predictions.'),
     ('What types of predictions does Spoda AI do?', 'SpodaAI offers match winner prediction, batters, bowlers, innings score and wicket prediction.'),
     ('What tournaments does Spoda AI cover?', 'SpodaAI covers all bilateral series, ICC events, and all major leagues of UK, Australia, UAE, India, Nepal, US and SA.'),
-    ('Can AI predict who will win todayâ€™s cricket match?', 'Yes, SpodaAI predicts who will win todayâ€™s match query with over 80% accuracy.'),
-    ('How does Spoda AI make predictions?', 'SpodaAI uses past data and then uses advanced machine learning technology to make predictions, thatâ€™s how it outperforms peers.'),
+    ('Can AI predict who will win today’s cricket match?', 'Yes, SpodaAI predicts who will win today’s match query with over 80% accuracy.'),
+    ('How does Spoda AI make predictions?', 'SpodaAI uses past data and then uses advanced machine learning technology to make predictions, that’s how it outperforms peers.'),
     ('Which countries is Spoda AI available in?', 'SpodaAI is available in the UK, US, EU, Nepal, India, Australia, UAE, South Africa, Sri Lanka, New Zealand and Bangladesh.'),
     ('What is the value of paying for Spoda?', 'Purchasing the \$12 pack grants unlimited questions, match predictions, and fantasy team suggestions across 20 games.'),
   ];
@@ -6770,7 +6787,7 @@ class _HelpSupportPageState extends State<HelpSupportPage> {
                 const Text('Still have questions?', textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                const Text('Canâ€™t find the answer youâ€™re looking for?\nPlease email the team at',
+                const Text('Can’t find the answer you’re looking for?\nPlease email the team at',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.muted, fontSize: 14, height: 1.6)),
                 TextButton(

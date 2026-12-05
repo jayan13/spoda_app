@@ -46,7 +46,7 @@ class AuthService {
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
     try {
       final response = await _client.post(_uri(path), headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: jsonEncode(body));
-      final decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
+      final decoded = response.bodyBytes.isEmpty ? <String, dynamic>{} : jsonDecode(utf8.decode(response.bodyBytes));
       final data = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
       if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(data, response.statusCode));
       return data;
@@ -105,8 +105,8 @@ class AuthService {
         if (reportErrors) throw AuthException('Profile request was rejected (${response.statusCode}). Please sign in again.');
         return null;
       }
-      if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(response.body), response.statusCode));
-      _profile = _decodeMap(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
+      _profile = _decodeMap(utf8.decode(response.bodyBytes));
       return _profile;
     } on AuthException {
       if (reportErrors) rethrow;
@@ -145,9 +145,9 @@ class AuthService {
       });
       if (response.statusCode == 401 || response.statusCode == 403) return 0;
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AuthException(_message(_decodeMap(response.body), response.statusCode));
+        throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
       }
-      return _findPassCount(jsonDecode(response.body)) ?? 0;
+      return _findPassCount(jsonDecode(utf8.decode(response.bodyBytes))) ?? 0;
     } on AuthException {
       rethrow;
     } catch (_) {
@@ -161,8 +161,8 @@ class AuthService {
     final uri = _base.replace(path: '/passes/unlocked-matches', queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch.toString()});
     try {
       final response = await _client.get(uri, headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'});
-      if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(response.body), response.statusCode));
-      final data = _decodeMap(response.body)['unlockedMatches'];
+      if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
+      final data = _decodeMap(utf8.decode(response.bodyBytes))['unlockedMatches'];
       return data is List ? data.map((value) => value.toString()).toList() : const [];
     } on AuthException { rethrow; } catch (_) { throw const AuthException('Could not check unlocked matches.'); }
   }
@@ -173,8 +173,8 @@ class AuthService {
     final uri = _base.replace(path: '/passes/free-trial-eligibility', queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch.toString()});
     try {
       final response = await _client.get(uri, headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'});
-      if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(response.body), response.statusCode));
-      return _decodeMap(response.body)['trialEligibility'] == true;
+      if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
+      return _decodeMap(utf8.decode(response.bodyBytes))['trialEligibility'] == true;
     } on AuthException { rethrow; } catch (_) { throw const AuthException('Could not check free trial eligibility.'); }
   }
 
@@ -190,7 +190,7 @@ class AuthService {
     if (token == null || token.isEmpty) throw const AuthException('Please log in to continue.');
     try {
       final response = await _client.post(_uri(path), headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer $token'}, body: jsonEncode(body));
-      final data = response.body.isEmpty ? <String, dynamic>{} : _decodeMap(response.body);
+      final data = response.bodyBytes.isEmpty ? <String, dynamic>{} : _decodeMap(utf8.decode(response.bodyBytes));
       if (response.statusCode < 200 || response.statusCode >= 300) throw AuthException(_message(data, response.statusCode));
       return data;
     } on AuthException { rethrow; } catch (_) { throw const AuthException('Could not reach Spoda. Check your connection and try again.'); }
@@ -210,9 +210,9 @@ class AuthService {
       });
       if (response.statusCode == 401 || response.statusCode == 403) return const [];
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AuthException(_message(_decodeMap(response.body), response.statusCode));
+        throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
       }
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       final rows = decoded is Map ? decoded['passHistory'] : null;
       if (rows is! List) return const [];
       return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
@@ -233,9 +233,9 @@ class AuthService {
       });
       if (response.statusCode == 401 || response.statusCode == 403) return const [];
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AuthException(_message(_decodeMap(response.body), response.statusCode));
+        throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
       }
-      Object? rows = jsonDecode(response.body);
+      Object? rows = jsonDecode(utf8.decode(response.bodyBytes));
       for (var depth = 0; depth < 5 && rows is Map; depth++) {
         Object? next;
         for (final key in ['paymentHistory', 'payments', 'history', 'items', 'data', 'value']) {
@@ -266,9 +266,9 @@ class AuthService {
     try {
       final response = await _client.get(uri, headers: const {'Accept': 'application/json'});
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw AuthException(_message(_decodeMap(response.body), response.statusCode));
+        throw AuthException(_message(_decodeMap(utf8.decode(response.bodyBytes)), response.statusCode));
       }
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       final rows = decoded is List ? decoded : decoded is Map ? (decoded['value'] ?? decoded['data'] ?? decoded['plans']) : null;
       if (rows is! List) return const [];
       return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
